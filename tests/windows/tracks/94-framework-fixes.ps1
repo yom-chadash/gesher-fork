@@ -480,6 +480,13 @@ Check 'services: special app access switches write, persist and notify real AppO
   $global:LASTEXITCODE = $specialAccessCode
   $specialAccessOut
 } @('SpecialAccessTest all passed:')
+
+$backgroundLinksOut = FixesRun ($dvmFixes + 'gesher.services.ServiceFixtureRunner' + 'BackgroundAndLinksAccessTest') 90
+$backgroundLinksCode = $LASTEXITCODE
+Check 'services: battery optimization and open-supported-links switches: what apps read, exact alarms and web link resolution follow the user' {
+  $global:LASTEXITCODE = $backgroundLinksCode
+  $backgroundLinksOut
+} @('BackgroundAndLinksAccessTest all passed:')
 $alertWindowUid = [Environment]::GetEnvironmentVariable('GESHER_UID', 'Process')
 $alertWindowBinderUid = [Environment]::GetEnvironmentVariable('GESHER_BINDER_UID', 'Process')
 try {

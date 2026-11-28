@@ -184,6 +184,32 @@ public final class PackageManagerService extends IPackageManager.Default {
         if (mExactAlarmAccessRequests == null) mExactAlarmAccessRequests = new ExactAlarmAccessRequests(this);
         return mExactAlarmAccessRequests;
     }
+    private volatile PowerAllowlist mPowerAllowlist;
+    /** The user's battery optimization exemptions: durable, unless package state is transient. */
+    PowerAllowlist powerAllowlist() {
+        PowerAllowlist allowlist = mPowerAllowlist;
+        if (allowlist != null) return allowlist;
+        synchronized (this) {
+            if (mPowerAllowlist == null) {
+                mPowerAllowlist = new PowerAllowlist(this, mTransientEnabled ? null
+                        : java.nio.file.Path.of(Device.dataDir(), "system", "power-allowlist"));
+            }
+            return mPowerAllowlist;
+        }
+    }
+    private volatile LinkHandling mLinkHandling;
+    /** The user's choices of the apps that open web links: durable, unless package state is transient. */
+    LinkHandling linkHandling() {
+        LinkHandling links = mLinkHandling;
+        if (links != null) return links;
+        synchronized (this) {
+            if (mLinkHandling == null) {
+                mLinkHandling = new LinkHandling(this, mTransientEnabled ? null
+                        : java.nio.file.Path.of(Device.dataDir(), "system", "link-handling"));
+            }
+            return mLinkHandling;
+        }
+    }
 
     /** One policy/operation ledger shared by the Binder and all server consumers. */
     public AppOpsService appOps() {
@@ -750,6 +776,13 @@ public final class PackageManagerService extends IPackageManager.Default {
         // installed apps, and only while Windows has a handler registered for the scheme.
         if (intent != null && userId == 0 && get(WindowsUriHandlers.PACKAGE) == null) {
             result.addAll(mUriHandlers.queryIntentActivities(intent, resolvedType, flags));
+        }
+        // A web link opens in an app only for a domain the user approved for it, otherwise
+        // in a browser (Android 12+ app links; LinkHandling). Only web intents that more
+        // than one activity answers are filtered.
+        if (intent != null && result.size() > 1 && intent.getPackage() == null
+                && intent.getComponent() == null && intent.hasWebURI()) {
+            result = linkHandling().filter(intent, flags, result);
         }
         return result;
     }

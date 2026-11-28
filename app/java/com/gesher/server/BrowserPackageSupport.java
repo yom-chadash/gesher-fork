@@ -170,11 +170,13 @@ public final class BrowserPackageSupport {
         int match = filter.match(intent.getAction(), type, intent.getScheme(), intent.getData(),
                 intent.getCategories(), "gesher");
         if (match < 0) return result;
-        ResolveInfo ri = new ResolveInfo();
+        // A browser's filter (BROWSABLE, every web URI), as AOSP's ComponentResolver marks it.
+        ResolveInfo ri = new ResolveInfo(true);
         ri.activityInfo = createActivityInfo(flags);
         if ((flags & PackageManager.GET_RESOLVED_FILTER) != 0) {
             ri.filter = new IntentFilter(filter);
         }
+        ri.handleAllWebDataURI = filter.handleAllWebDataURI();
         ri.match = match;
         ri.isDefault = true;
         ri.nonLocalizedLabel = LABEL;

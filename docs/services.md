@@ -511,7 +511,14 @@ or MODE_IGNORED for usage access) through `AppOpsService`: persisted with the
 package's signing identity, app-op watchers notified, and read by the app's own check
 (`Settings.canDrawOverlays`, `Settings.System.canWrite`,
 `PackageManager.canRequestPackageInstalls` and usage stats). Every switch starts off (each op's default; the appop
-permissions themselves are never granted). The Control Center reads and writes them with
+permissions themselves are never granted). Two more switches are Settings choices that are
+not app-ops (ADR 0098): battery optimization (`settings:ignore_battery_optimizations`,
+for an app requesting REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; `PowerAllowlist`, read by
+`PowerManager.isIgnoringBatteryOptimizations` and exempting the app from the exact-alarm
+permission) and opening supported links (`settings:open_supported_links`, for an app
+declaring web domains; `LinkHandling`, read by
+`DomainVerificationManager.getDomainVerificationUserState` and followed by web link
+resolution). The Control Center reads and writes them with
 `gesher-app special-access PACKAGE [OP allow|deny]`, a `gesher` service transaction that
 only the host shell may call (an attached app is refused). The device checks the package,
 the op and eligibility, and the dialog reads and changes switches in the background.
@@ -560,6 +567,33 @@ its attached children. Changing the alert-window mode updates the existing surfa
 and their input routes. Offscreen Windows tests run this path with real HWNDs. Windows
 desktop stacking still uses Gesher's existing popup ownership. Windows documents use
 the system document picker when the application requests document selection.
+
+**Battery optimization and app links (ADR 0098).** `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
+and `ACTION_APP_OPEN_BY_DEFAULT_SETTINGS` open the app's details, whose switches decide:
+
+- *Battery optimization*: on puts the installation on the user power allowlist
+  (`DeviceIdleController`: `isPowerSaveWhitelistApp`, the user and full lists and the app id
+  arrays, filtered by package visibility as in AOSP; registered receivers hear
+  `ACTION_POWER_SAVE_WHITELIST_CHANGED`). `ExactAlarmAccess.exempt` exempts its app id from
+  the exact-alarm permission, as AOSP's `isAppOnWhitelist`. A PC has no Doze or App
+  Standby, so nothing else changes for the app. Apps still cannot write the allowlist
+  (DEVICE_POWER). Android 16's request dialog sets no result: the request answers
+  RESULT_CANCELED and the app reads its state back.
+- *Open supported links*: on allows link handling and selects every web domain the app
+  declares (AOSP `collectAllWebDomains`), taking each from another app that had selected it;
+  off disallows link handling and clears the selections. `getDomainVerificationUserState`
+  answers an installed APK's domains as SELECTED or NONE (no verifier, so never VERIFIED);
+  apps cannot change them (UPDATE_DOMAIN_VERIFICATION_USER_SELECTION). Web link resolution
+  follows Android 12+ (`LinkHandling.filter`, from AOSP's
+  `filterCandidatesWithDomainPreferredActivitiesLPrBody`): an app link (VIEW of an http(s)
+  domain, only BROWSABLE/DEFAULT categories, MATCH_DEFAULT_ONLY or DEFAULT) opens in the
+  approved app, else in a browser (the Windows default browser or an installed one).
+
+Both choices are bound to the installation (`PackageChoiceStore`, files
+`data/system/power-allowlist` and `data/system/link-handling`): an update keeps them, an
+uninstall drops them, an unreadable file grants nothing. Tests: tests/dex-services
+`BackgroundAndLinksAccessTest` (track 94), `tools/test_package_choice_store.py`,
+tests/windows/shell `ControlPanelSpecialAccessChecks.ps1`.
 
 `storagestats` (StorageStatsService) measures apps' code, data and cache directories and
 the shared view's media on the host files. Component enabled states, memory info, the SIM

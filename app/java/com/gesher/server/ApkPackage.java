@@ -1249,12 +1249,15 @@ public final class ApkPackage {
         }
 
         ResolveInfo resolveInfo(long flags, ActivityInfo activity, ServiceInfo service) {
-            ResolveInfo ri = new ResolveInfo();
+            // As AOSP ComponentResolver: a BROWSABLE filter may resolve an app link on its
+            // own, and a browser's filter handles every web URI (LinkHandling.filter).
+            ResolveInfo ri = new ResolveInfo(filter.hasCategory(Intent.CATEGORY_BROWSABLE));
             ri.activityInfo = activity;
             ri.serviceInfo = service;
             if ((flags & PackageManager.GET_RESOLVED_FILTER) != 0) {
                 ri.filter = new IntentFilter(filter);
             }
+            ri.handleAllWebDataURI = filter.handleAllWebDataURI();
             ri.match = match;
             ri.priority = filter.getPriority();
             ri.isDefault = filter.hasCategory(Intent.CATEGORY_DEFAULT);

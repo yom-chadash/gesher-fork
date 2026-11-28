@@ -209,15 +209,50 @@ final class DeviceServices {
     }
 
     /**
-     * No attached domain-verification records or verifier backend. Preserve the Android 16
-     * empty-record contracts, including non-null containers and failed writes to absent IDs.
+     * Domain verification without a verifier backend. An installed APK's user state is the
+     * user's link handling choice in the Control Center ({@link LinkHandling}): its declared
+     * web domains, each SELECTED or NONE, and whether link handling is allowed. No domain
+     * is verified, so there are no verification records ({@code getDomainVerificationInfo})
+     * and no owners to list. Apps cannot change the user's choices (AOSP requires
+     * UPDATE_DOMAIN_VERIFICATION_USER_SELECTION, which Gesher grants no app). Preserve the
+     * Android 16 contracts for absent records, including non-null containers and failed
+     * writes to absent IDs.
      */
     static final class DomainVerificationService
             extends android.content.pm.verify.domain.IDomainVerificationManager.Default {
         private final PackageManagerService mPackages;
+        private final CallerIdentity mCallers;
 
         DomainVerificationService(PackageManagerService packages) {
+            this(packages, null);
+        }
+
+        DomainVerificationService(PackageManagerService packages, CallerIdentity callers) {
             mPackages = java.util.Objects.requireNonNull(packages);
+            mCallers = callers;
+        }
+
+        /** An installed package the caller may see (AOSP filterAppAccess), or null. */
+        private ApkPackage visibleInstalled(String packageName) {
+            ApkPackage pkg = mPackages.get(packageName);
+            if (pkg == null || mPackages.isRemovalPending(packageName)) return null;
+            if (mCallers == null || mCallers.isSystem()) return pkg;
+            String caller;
+            try {
+                caller = mCallers.callerPackage();
+            } catch (SecurityException unknown) {
+                throw unavailable(packageName);
+            }
+            if (!caller.equals(packageName) && !mPackages.canSeeInstalledPackage(caller, packageName)) {
+                // As AOSP: a package the caller cannot see is reported as not found.
+                throw unavailable(packageName);
+            }
+            return pkg;
+        }
+
+        private static SecurityException noUserSelector() {
+            return new SecurityException("Caller is not allowed to edit user selections: "
+                    + "the user chooses the apps that open links in the Gesher Control Center");
         }
 
         private static void requireUser(int userId) {
@@ -248,7 +283,9 @@ final class DeviceServices {
                 String packageName, int userId) {
             requireUser(userId);
             requirePackage(packageName);
-            return null;
+            // Only installed APKs have a record; the platform's built-in packages do not.
+            ApkPackage pkg = visibleInstalled(packageName);
+            return pkg == null ? null : mPackages.linkHandling().userState(pkg);
         }
 
         @Override public java.util.List<DomainOwner> getOwnersForDomain(String domain, int userId) {
@@ -279,6 +316,10 @@ final class DeviceServices {
                 boolean enabled, int userId) {
             validateDomainSet(domainSetId, domains);
             requireUser(userId);
+            // An installed package's domain set is the user's to change, not an app's.
+            if (mPackages.linkHandling().hasDomainSet(java.util.UUID.fromString(domainSetId))) {
+                throw noUserSelector();
+            }
             return DomainVerificationManager.ERROR_DOMAIN_SET_ID_INVALID;
         }
 
@@ -286,6 +327,9 @@ final class DeviceServices {
                 boolean allowed, int userId) {
             java.util.Objects.requireNonNull(packageName, "packageName");
             requireUser(userId);
+            if (mPackages.get(packageName) != null && !mPackages.isRemovalPending(packageName)) {
+                throw noUserSelector();
+            }
             // AOSP cannot update user preferences without an attached domain record.
             throw unavailable(packageName);
         }

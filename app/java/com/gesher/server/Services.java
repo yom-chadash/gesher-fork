@@ -178,8 +178,9 @@ public final class Services {
                 new PowerManagerService(am)).asBinder());
         // DeviceIdleManager is also PowerExemptionManager's constructor dependency.
         // Register the real Binder stub in both in-process and system-server modes.
+        // Its user allowlist is the Control Center's battery optimization switch.
         services.put(Context.DEVICE_IDLE_CONTROLLER, StandIn.of(android.os.IDeviceIdleController.class,
-                new DeviceIdleController()).asBinder());
+                new DeviceIdleController(pm.powerAllowlist(), pm, am.callers())).asBinder());
         services.put(Context.THERMAL_SERVICE, StandIn.of(android.os.IThermalService.class,
                 new DeviceServices.ThermalService()).asBinder());
         services.put(Context.ALARM_SERVICE, StandIn.of(android.app.IAlarmManager.class,
@@ -375,9 +376,10 @@ public final class Services {
         services.put("sensitive_content_protection_service", StandIn.of(
                 android.view.ISensitiveContentProtectionManager.class,
                 new DeviceServices.SensitiveContentProtectionService()).asBinder());
+        // An app's domain user state is the Control Center's link handling choice (LinkHandling).
         services.put(Context.DOMAIN_VERIFICATION_SERVICE, StandIn.of(
                 android.content.pm.verify.domain.IDomainVerificationManager.class,
-                new DeviceServices.DomainVerificationService(pm)).asBinder());
+                new DeviceServices.DomainVerificationService(pm, am.callers())).asBinder());
         // Activity.requestPermissions asks it each permission's request state; without it
         // getSystemService(PermissionManager.class) is null and the request throws
         // NullPointerException (WhatsApp's phone number screen).
